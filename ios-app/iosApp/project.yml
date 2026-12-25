@@ -56,3 +56,5 @@ schemes:
       config: Debug
     archive:
       config: Release
+    management:
+      shared: true
