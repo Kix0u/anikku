@@ -1,0 +1,89 @@
+package eu.kanade.tachiyomi
+
+/*
+ * Copyright (C) Contributors to the Suwayomi project
+ * Copyright (C) 2024 Tachimanga
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// import eu.kanade.tachiyomi.data.cache.ChapterCache
+// import eu.kanade.tachiyomi.data.cache.CoverCache
+// import eu.kanade.tachiyomi.data.database.DatabaseHelper
+// import eu.kanade.tachiyomi.data.download.DownloadManager
+// import eu.kanade.tachiyomi.data.preference.PreferencesHelper
+// import eu.kanade.tachiyomi.data.sync.LibrarySyncManager
+// import eu.kanade.tachiyomi.data.track.TrackManager
+// import eu.kanade.tachiyomi.extension.ExtensionManager
+import android.app.Application
+import eu.kanade.tachiyomi.network.JavaScriptEngine
+import eu.kanade.tachiyomi.network.NetworkHelper
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.protobuf.ProtoBuf
+import rx.Observable
+import rx.schedulers.Schedulers
+import uy.kohesive.injekt.api.InjektModule
+import uy.kohesive.injekt.api.InjektRegistrar
+import uy.kohesive.injekt.api.addSingleton
+import uy.kohesive.injekt.api.addSingletonFactory
+import uy.kohesive.injekt.api.get
+
+class AppModule(val app: Application) : InjektModule {
+
+    @OptIn(ExperimentalSerializationApi::class)
+    override fun InjektRegistrar.registerInjectables() {
+        addSingleton(app)
+
+//        addSingletonFactory { PreferencesHelper(app) }
+//
+//        addSingletonFactory { DatabaseHelper(app) }
+//
+//        addSingletonFactory { ChapterCache(app) }
+//
+//        addSingletonFactory { CoverCache(app) }
+
+        addSingletonFactory { NetworkHelper(app) }
+
+        addSingletonFactory { JavaScriptEngine(app) }
+
+//        addSingletonFactory { SourceManager(app).also { get<ExtensionManager>().init(it) } }
+//
+//        addSingletonFactory { ExtensionManager(app) }
+//
+//        addSingletonFactory { DownloadManager(app) }
+//
+//        addSingletonFactory { TrackManager(app) }
+//
+//        addSingletonFactory { LibrarySyncManager(app) }
+
+        addSingletonFactory {
+            Json {
+                ignoreUnknownKeys = true
+                explicitNulls = false
+            }
+        }
+
+        addSingletonFactory<ProtoBuf> {
+            ProtoBuf
+        }
+
+        // Asynchronously init expensive components for a faster cold start
+
+//        rxAsync { get<PreferencesHelper>() }
+
+        rxAsync { get<NetworkHelper>() }
+
+        rxAsync {
+//            get<SourceManager>()
+//            get<DownloadManager>()
+        }
+
+//        rxAsync { get<DatabaseHelper>() }
+    }
+
+    private fun rxAsync(block: () -> Unit) {
+        Observable.fromCallable { block() }.subscribeOn(Schedulers.computation()).subscribe()
+    }
+}

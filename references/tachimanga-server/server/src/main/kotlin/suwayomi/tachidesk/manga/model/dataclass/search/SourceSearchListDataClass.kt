@@ -1,0 +1,17 @@
+package suwayomi.tachidesk.manga.model.dataclass.search
+
+/*
+ * Copyright (C) 2024 Tachimanga
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+data class SourceSearchListDataClass(
+    val list: List<SourceSearchDataClass>,
+)
+
+data class SourceSearchDataClass(
+    val sourceId: String,
+    val count: Long,
+)
