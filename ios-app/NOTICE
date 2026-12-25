@@ -1,0 +1,34 @@
+Anikku iOS — Milestone 1
+========================
+
+Portions of this project are adapted from Anikku
+(https://github.com/Kix0u/anikku), which is licensed under the Apache License,
+Version 2.0. The full license text is in ../LICENSE and in this directory's
+LICENSE file. The per-file license inventory is in ../docs/LICENCES.md.
+
+Anikku copyright holders recorded in this repository: Javier Tomás (2015),
+Mihon (2024), Aniyomi (2024).
+
+Adapted files (modified for Compose Multiplatform on iOS, fake in-memory data
+and removal of Android-only APIs — see each file header for details):
+
+- composeApp/src/commonMain/kotlin/app/anikku/ios/ui/theme/Theme.kt
+    from app/../presentation-core/.../theme/Color.kt and theme setup
+- composeApp/src/commonMain/kotlin/app/anikku/ios/ui/components/AnikkuComponents.kt
+    from presentation-core/.../components/Badges.kt and Pill.kt
+- composeApp/src/commonMain/kotlin/app/anikku/ios/ui/library/LibraryToolbar.kt
+    from app/.../presentation/library/components/LibraryToolbar.kt
+- composeApp/src/commonMain/kotlin/app/anikku/ios/ui/library/LibraryTabs.kt
+    from app/.../presentation/library/components/LibraryTabs.kt
+- composeApp/src/commonMain/kotlin/app/anikku/ios/ui/library/LibraryContent.kt
+    from app/.../presentation/library/components/LibraryContent.kt,
+    LibraryPager.kt, LibraryCompactGrid.kt and LazyLibraryGrid.kt
+- composeApp/src/commonMain/kotlin/app/anikku/ios/ui/library/LibraryGridItem.kt
+    from app/.../presentation/library/components/CommonMangaItem.kt
+- composeApp/src/commonMain/kotlin/app/anikku/ios/ui/library/LibraryBadges.kt
+    from app/.../presentation/library/components/LibraryBadges.kt
+- composeApp/src/commonMain/kotlin/app/anikku/ios/data/FakeLibrary.kt
+    data model shaped after Anikku's library models, with original fake data
+
+This milestone uses no code or assets from references/tachidoku and embeds no
+JVM in the iOS application.
