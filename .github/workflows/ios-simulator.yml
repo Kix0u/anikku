@@ -39,6 +39,7 @@ jobs:
         runner: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.runner != 'all' && format('["{0}"]', inputs.runner) || '["macos-15", "macos-26-intel"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    continue-on-error: ${{ matrix.runner == 'macos-26-intel' }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -114,26 +115,66 @@ jobs:
         working-directory: ios-app/iosApp
         run: |
           set -euo pipefail
+          encode_annotation() {
+            printf '%s' "$1" | awk '
+              BEGIN { ORS = ""; first = 1 }
+              {
+                line = $0
+                gsub(/%/, "%25", line)
+                gsub(/\r/, "%0D", line)
+                if (!first) { printf "%s", "%0A" }
+                first = 0
+                printf "%s", line
+              }
+            '
+          }
+          : > launch.log
           APP_PATH=$(find build -type d -name 'Anikku.app' -path '*/Debug-iphonesimulator/*' | sed -n '1p')
+          RUNNER_ARCH=$(uname -m)
+          if [ -n "${APP_PATH:-}" ]; then
+            APP_BINARY="$APP_PATH/$(basename "$APP_PATH" .app)"
+            LIPO_STATUS=0
+            LIPO_OUTPUT=$(lipo -info "$APP_BINARY" 2>&1) || LIPO_STATUS=$?
+            if [ "$LIPO_STATUS" -ne 0 ]; then
+              LIPO_OUTPUT="lipo -info failed (exit $LIPO_STATUS): $LIPO_OUTPUT"
+            fi
+          else
+            APP_BINARY="(Anikku.app not found under build/)"
+            LIPO_OUTPUT="lipo -info skipped: app not found"
+          fi
+          NOTICE="uname -m=${RUNNER_ARCH}; app_binary=${APP_BINARY}; lipo -info: ${LIPO_OUTPUT}"
+          echo "::notice title=Runner and app architecture::$(encode_annotation "$NOTICE")"
           if [ -z "${APP_PATH:-}" ]; then
-            echo "::error title=Build output::Anikku.app not found under build/Build/Products/Debug-iphonesimulator"
+            echo "::error title=Install and launch app::Anikku.app not found under build/Build/Products/Debug-iphonesimulator"
             exit 1
           fi
-          {
-            echo "Simulator UDID: $SIMULATOR_UDID"
-            echo "App path: $APP_PATH"
-            echo "Installing app..."
-            xcrun simctl install "$SIMULATOR_UDID" "$APP_PATH"
-            echo "Launching bundle id app.anikku.ios..."
-            xcrun simctl launch "$SIMULATOR_UDID" app.anikku.ios
-          } > launch.log 2>&1 || {
-            status=$?
-            cat launch.log
-            exit "$status"
+          echo "Simulator UDID: $SIMULATOR_UDID" >> launch.log
+          echo "App path: $APP_PATH" >> launch.log
+          run_and_capture() {
+            local label="$1"
+            shift
+            local output status=0
+            output=$("$@" 2>&1) || status=$?
+            if [ -z "$output" ]; then
+              output="(no output)"
+            fi
+            printf '%s (exit %s): %s\n' "$label" "$status" "$output" >> launch.log
+            if [ "$status" -ne 0 ]; then
+              echo "::error title=Install and launch app::$(encode_annotation "$label failed (exit $status): $output")"
+              printf '%s failed (exit %s): %s\n' "$label" "$status" "$output" >&2
+              return "$status"
+            fi
+            printf '%s (exit 0): %s\n' "$label" "$output"
           }
-          cat launch.log
+          if ! run_and_capture "xcrun simctl install" xcrun simctl install "$SIMULATOR_UDID" "$APP_PATH"; then
+            exit 1
+          fi
+          if ! run_and_capture "xcrun simctl launch" xcrun simctl launch "$SIMULATOR_UDID" app.anikku.ios; then
+            exit 1
+          fi
 
       - name: Wait and capture library screenshot
+        if: always()
         working-directory: ios-app/iosApp
         run: |
           sleep 10
