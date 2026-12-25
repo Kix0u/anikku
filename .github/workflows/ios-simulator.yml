@@ -87,3 +87,64 @@ jobs:
             ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO \
             build
+
+      - name: Start iPhone simulator
+        id: simulator
+        run: |
+          set -euo pipefail
+          echo "Available simulators:"
+          xcrun simctl list devices available
+          UDID=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ && $4 ~ /Shutdown/ { print $2; exit }')
+          if [ -z "${UDID:-}" ]; then
+            echo "::error title=Simulator::No available iPhone simulator in Shutdown state found"
+            exit 1
+          fi
+          echo "Selected iPhone simulator: $UDID"
+          if ! xcrun simctl boot "$UDID"; then
+            echo "::error title=Simulator::xcrun simctl boot failed for iPhone simulator $UDID"
+            exit 1
+          fi
+          if ! xcrun simctl bootstatus "$UDID" -b; then
+            echo "::error title=Simulator::iPhone simulator $UDID did not finish booting"
+            exit 1
+          fi
+          echo "SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
+
+      - name: Install and launch app
+        working-directory: ios-app/iosApp
+        run: |
+          set -euo pipefail
+          APP_PATH=$(find build -type d -name 'Anikku.app' -path '*/Debug-iphonesimulator/*' | sed -n '1p')
+          if [ -z "${APP_PATH:-}" ]; then
+            echo "::error title=Build output::Anikku.app not found under build/Build/Products/Debug-iphonesimulator"
+            exit 1
+          fi
+          {
+            echo "Simulator UDID: $SIMULATOR_UDID"
+            echo "App path: $APP_PATH"
+            echo "Installing app..."
+            xcrun simctl install "$SIMULATOR_UDID" "$APP_PATH"
+            echo "Launching bundle id app.anikku.ios..."
+            xcrun simctl launch "$SIMULATOR_UDID" app.anikku.ios
+          } > launch.log 2>&1 || {
+            status=$?
+            cat launch.log
+            exit "$status"
+          }
+          cat launch.log
+
+      - name: Wait and capture library screenshot
+        working-directory: ios-app/iosApp
+        run: |
+          sleep 10
+          xcrun simctl io booted screenshot library.png
+
+      - name: Upload simulator artifacts
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ios-simulator-artifacts-${{ matrix.runner }}
+          path: |
+            ios-app/iosApp/library.png
+            ios-app/iosApp/launch.log
+          if-no-files-found: warn

@@ -9,10 +9,10 @@
 | Projet Gradle KMP + Compose Multiplatform (`ios-app/`) | OK | Kotlin `2.4.20`, Compose Multiplatform `1.13.0`, Material 3 `1.13.0`, wrapper Gradle `9.3.1` |
 | Compilation du code commun (`commonMain`) | **OK** | `./gradlew :composeApp:compileCommonMainKotlinMetadata` → `BUILD SUCCESSFUL` |
 | Compilation Kotlin de la cible simulateur (`commonMain` + `iosMain`) | **OK** | `./gradlew :composeApp:compileKotlinIosSimulatorArm64` → `BUILD SUCCESSFUL` (4 tâches exécutées) |
-| Liaison du framework `ComposeApp.framework` | **Non vérifiée localement** | `> Task :composeApp:linkDebugFrameworkIosSimulatorArm64 SKIPPED` sur Linux ; la liaison Apple demande macOS/Xcode |
-| Génération du projet Xcode (XcodeGen) et build `xcodebuild` | **Non vérifiés localement** | `xcodegen`, `xcodebuild` et `swift` absents de l'environnement Linux ; confiés au workflow macOS |
-| Exécution sur le simulateur iOS | **Non exécutée** | Impossible sans macOS/Xcode dans cet environnement ; aucun écran n'a donc été vu tourner |
-| Workflow GitHub Actions macOS | **En attente de runner** | Run [51835137262](https://github.com/Kix0u/anikku/actions/runs/51835137262) (`iOS Simulator Build`, statut API `pending`, job `queued`, aucun runner assigné au moment de la rédaction) |
+| Liaison du framework `ComposeApp.framework` | **OK en CI macOS** (sautée en local Linux) | Run [51839011155](https://github.com/Kix0u/anikku/actions/runs/51839011155), job `iOS Simulator (macos-26-intel)` : `linkDebugFrameworkIosSimulatorArm64` réussi. En local : `> Task :composeApp:linkDebugFrameworkIosSimulatorArm64 SKIPPED` sur Linux. |
+| Génération du projet Xcode (XcodeGen) et build `xcodebuild` | **OK en CI macOS** (non vérifiés en local Linux) | Run [51839011155](https://github.com/Kix0u/anikku/actions/runs/51839011155), job `iOS Simulator (macos-26-intel)` : `xcodegen generate`, build du framework Compose et `xcodebuild` de l'app réussis. |
+| Exécution sur le simulateur iOS | **Pas encore vérifiée** | Étapes de démarrage du simulateur, d'installation, de lancement, de capture (`library.png`) et de publication d'artefacts ajoutées au workflow ; résultat à confirmer par le prochain run. |
+| Workflow GitHub Actions macOS | **Build OK sur `macos-26-intel` ; job `macos-15` annulé faute de capacité** | Run [51839011155](https://github.com/Kix0u/anikku/actions/runs/51839011155) : `iOS Simulator (macos-26-intel)` en `success` (framework + app), `iOS Simulator (macos-15)` en `cancelled` sans runner assigné. |
 
 **Environnement de vérification local :** Linux x86_64, 3,8 Gio de RAM, Temurin JDK `21.0.13.1` installé dans `/tmp/anikku-tools/jdk21` (hors dépôt), pas de Xcode, pas de Swift, pas de simulateur iOS.
 
@@ -73,7 +73,7 @@ Relevé effectué dans `android-reference/` (copie de référence d'Anikku) :
 
 ### 3.1 Contrainte de cible iOS
 
-Compose Multiplatform `1.13.0` ne publie plus d'artefacts `iosX64` (par exemple `org.jetbrains.compose.material3:material3-iosx64:1.13.0` et `org.jetbrains.compose.runtime:runtime-iosx64:1.13.0` répondent HTTP 404). Le projet ne déclare donc que `iosArm64` et `iosSimulatorArm64` ; le simulateur Intel n'est pas couvert. Le workflow utilise un runner `macos-26` arm64 et compile avec `ARCHS=arm64`.
+Compose Multiplatform `1.13.0` ne publie plus d'artefacts `iosX64` (par exemple `org.jetbrains.compose.material3:material3-iosx64:1.13.0` et `org.jetbrains.compose.runtime:runtime-iosx64:1.13.0` répondent HTTP 404). Le projet ne déclare donc que `iosArm64` et `iosSimulatorArm64` ; le simulateur Intel x86_64 n'est pas couvert par le code Kotlin/Compose. Le workflow utilise une matrice `fail-fast: false` sur `macos-15` et `macos-26-intel` (avec choix via `workflow_dispatch`, option `all` par défaut) et compile avec `ARCHS=arm64` sur les deux runners.
 
 ## 4. Périmètre réellement porté et limites
 
@@ -131,11 +131,14 @@ xcodebuild \
   build
 ```
 
-Le workflow `.github/workflows/ios-simulator.yml` est configuré pour s'exécuter sur `macos-26` (arm64) : JDK 21 Temurin, XcodeGen, `linkDebugFrameworkIosSimulatorArm64`, puis `xcodebuild` pour le simulateur. Il se déclenche sur les modifications de `ios-app/**` ou du workflow, sur push, pull request et manuellement (`workflow_dispatch`).
+Le workflow `.github/workflows/ios-simulator.yml` s'exécute en matrice non bloquante sur `macos-15` et `macos-26-intel` (choix possible via `workflow_dispatch`, option `all` par défaut) : JDK 21 Temurin, XcodeGen, `linkDebugFrameworkIosSimulatorArm64`, puis `xcodebuild` pour le simulateur. Après le build, il démarre un simulateur iPhone disponible (`xcrun simctl list devices available`, `boot`, `bootstatus`), installe `Anikku.app` depuis `build/`, lance `app.anikku.ios`, attend 10 secondes, capture `library.png` (`xcrun simctl io booted screenshot library.png`) et publie `library.png` avec `launch.log` via `actions/upload-artifact`. Une erreur de simulateur fait échouer l'étape et le job sans masquer les étapes de build déjà réussies ; l'upload est en `if: always()` pour conserver `launch.log` en cas d'échec. Il se déclenche sur les modifications de `ios-app/**` ou du workflow, sur push, pull request et manuellement (`workflow_dispatch`).
 
 ## 7. Suivi du workflow
 
 - Run 51833856849 (`macos-15`, commit `d79458c7d`) : resté `queued`, annulé par le relancement (`concurrency`, `cancel-in-progress: true`).
 - Run 51834899809 (`macos-26`, commit `6fe6da3c8`) : resté `queued`, annulé par le push suivant.
-- Run courant 51835137262 (`macos-26`, commit `04ebc9048`) : [lien](https://github.com/Kix0u/anikku/actions/runs/51835137262). Statut API `pending`, job `queued` avec `runner_name = null` depuis 19:16:55 UTC ; l'interface GitHub affiche « Waiting ». Aucune étape n'a commencé : il n'y a donc pas encore de résultat ni d'erreur `xcodebuild` à rapporter. GitHub Status est opérationnel ; la cause exacte de l'attente (file de runners macOS, validation ou quota du dépôt fork) n'est pas déterminable via l'API publique sans authentification.
-- Pour obtenir le résultat : ouvrir l'onglet Actions du dépôt, vérifier que le run attendu n'est pas bloqué par une validation, puis le relancer si besoin via `Run workflow` (`workflow_dispatch`). Mettre à jour ce paragraphe avec la conclusion et l'erreur exacte éventuelle.
+- Run 51835137262 (`macos-26`, commit `04ebc9048`) : resté en file 15 minutes sans runner, puis job annulé ; annotation exacte : `The job was not acquired by Runner of type hosted even after multiple attempts`.
+- **Run 51839011155** ([lien](https://github.com/Kix0u/anikku/actions/runs/51839011155), commit `1d105fd7f`, 25 décembre 2026) : matrice `fail-fast: false` sur `macos-15` et `macos-26-intel`. Conclusion globale du run : `failure`, car un seul des deux jobs a réussi.
+  - **`iOS Simulator (macos-26-intel)` : `success`** (runner `GitHub Actions 1000000532`, label `macos-26-intel`, 19:49:57 → 20:12:32 UTC). Toutes les étapes ont réussi, dont `Build Compose framework for iOS Simulator` (`linkDebugFrameworkIosSimulatorArm64`) et `Build iOS app for iOS Simulator` (`xcodebuild`, `Anikku.app`). Seule annotation : un avertissement Homebrew indiquant que macOS Intel x86_64 n'est pas pris en charge (`You are using macOS on Intel x86_64. We do not provide support for this platform... Homebrew no longer builds bottles for this configuration.`). **Cet avertissement Homebrew n'est pas lié au code Anikku** : il concerne la plateforme du runner, pas le projet. Les étapes de lancement du simulateur et de capture n'existaient pas encore dans ce run.
+  - **`iOS Simulator (macos-15)` : `cancelled`** (19:49:41 → 20:04:42 UTC), sans runner assigné. Annotations exactes : `The job was not acquired by Runner of type hosted even after multiple attempts` et `Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.`
+- Les étapes de simulateur (`Start iPhone simulator`, `Install and launch app`, `Wait and capture library screenshot`) et de publication d'artefacts (`Upload simulator artifacts`, `if: always()`) ont été ajoutées après ce run ; leur résultat sera à reporter dans ce paragraphe lors du run suivant.
