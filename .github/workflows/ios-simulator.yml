@@ -12,12 +12,12 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: 'macOS runner'
+        description: 'macOS runner (all = matrix)'
         required: true
-        default: 'macos-26'
+        default: 'all'
         type: choice
         options:
-          - macos-26
+          - all
           - macos-15
           - macos-26-intel
 
@@ -30,10 +30,14 @@ permissions:
 
 jobs:
   build-ios-simulator:
-    name: Compose Multiplatform iOS Simulator (arm64)
+    name: iOS Simulator (${{ matrix.runner }})
     # Compose Multiplatform 1.13.0 publishes only iosArm64 and iosSimulatorArm64
-    # (no iosX64 artifacts), so the simulator build needs an Apple Silicon runner.
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    # (no iosX64 artifacts); both runners build an arm64 simulator slice.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.runner != 'all' && format('["{0}"]', inputs.runner) || '["macos-15", "macos-26-intel"]') }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - name: Checkout
